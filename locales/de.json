@@ -37,7 +37,8 @@
     "actions": "Aktionen",
     "error": {
       "connection": "Verbindung zu Last.fm nicht möglich. Überprüfen Sie Ihren API-Schlüssel und Benutzernamen.",
-      "noConfig": "Last.fm-API-Schlüssel und Benutzername sind erforderlich. Konfigurieren Sie sie unten."
+      "noConfig": "Last.fm-API-Schlüssel und Benutzername sind erforderlich. Konfigurieren Sie sie unten.",
+      "proRequired": "Last.fm hat abgelehnt: Seit dem 1. Dezember 2026 benötigt der Inhaber des API-Schlüssels ein kostenpflichtiges Last.fm Pro-Abonnement."
     },
     "widget": {
       "title": "Public Page",

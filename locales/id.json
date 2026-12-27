@@ -37,7 +37,8 @@
     "actions": "Tindakan",
     "error": {
       "connection": "Tidak dapat terhubung ke Last.fm. Periksa kunci API dan nama pengguna Anda.",
-      "noConfig": "Kunci API dan nama pengguna Last.fm diperlukan. Konfigurasikan di bawah ini."
+      "noConfig": "Kunci API dan nama pengguna Last.fm diperlukan. Konfigurasikan di bawah ini.",
+      "proRequired": "Last.fm menolak: sejak 1 Desember 2026, pemilik kunci API memerlukan langganan berbayar Last.fm Pro."
     },
     "widget": {
       "title": "Public Page",

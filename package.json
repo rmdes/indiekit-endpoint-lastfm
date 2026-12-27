@@ -1,7 +1,7 @@
 {
   "name": "@rmdes/indiekit-endpoint-lastfm",
-  "version": "1.0.15",
-  "description": "Last.fm scrobble and listening activity endpoint for Indiekit. Display listening history, loved tracks, and statistics.",
+  "version": "1.1.0",
+  "description": "Last.fm scrobble and listening activity endpoint for Indiekit. Display listening history, loved tracks, and statistics. Requires a Last.fm Pro subscription.",
   "keywords": [
     "indiekit",
     "indiekit-plugin",
@@ -27,7 +27,7 @@
   },
   "license": "MIT",
   "engines": {
-    "node": ">=20"
+    "node": ">=22.1"
   },
   "type": "module",
   "main": "index.js",
@@ -43,9 +43,11 @@
     "index.js"
   ],
   "dependencies": {
-    "@rmdes/indiekit-startup-gate": "^1.0.0",
     "@indiekit/error": "^1.0.0-beta.25",
     "express": "^5.0.0"
+  },
+  "scripts": {
+    "test": "node --test"
   },
   "publishConfig": {
     "access": "public"

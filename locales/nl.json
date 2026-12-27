@@ -37,7 +37,8 @@
     "actions": "Acties",
     "error": {
       "connection": "Kon geen verbinding maken met Last.fm. Controleer uw API-sleutel en gebruikersnaam.",
-      "noConfig": "Last.fm API-sleutel en gebruikersnaam zijn vereist. Configureer ze hieronder."
+      "noConfig": "Last.fm API-sleutel en gebruikersnaam zijn vereist. Configureer ze hieronder.",
+      "proRequired": "Last.fm weigerde: sinds 1 december 2026 heeft de eigenaar van de API-sleutel een betaald Last.fm Pro-abonnement nodig."
     },
     "widget": {
       "title": "Public Page",

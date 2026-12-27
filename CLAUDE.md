@@ -3,11 +3,12 @@
 ## Package Overview
 
 **Name:** `@rmdes/indiekit-endpoint-lastfm`
-**Version:** 1.0.10
 **Type:** Indiekit endpoint plugin
 **Repository:** https://github.com/rmdes/indiekit-endpoint-lastfm
 
-Displays Last.fm scrobble and listening activity including recent tracks, loved tracks, listening statistics, and now playing status. Syncs scrobbles to MongoDB in the background and provides both an admin dashboard and public JSON API routes for Eleventy frontend integration.
+**Last.fm Pro:** since 1 December 2026, Last.fm only answers API keys whose owner has a paid Pro subscription. Without it every request gets HTTP 403 with `{ "error": 33 }`: see `isProRequired()` in `lib/lastfm-client.js`. The dashboard says so, the public addresses pass the 403 on, and statistics fall back to the saved scrobbles.
+
+Displays Last.fm scrobble and listening activity including recent tracks, loved tracks, listening statistics, and now playing status. Syncs scrobbles to the database in the background and provides both an admin dashboard and public JSON API routes for Eleventy frontend integration.
 
 ## Architecture
 
@@ -15,7 +16,7 @@ Displays Last.fm scrobble and listening activity including recent tracks, loved 
 `index.js` exports the `LastFmEndpoint` class, which:
 - Registers protected routes (admin dashboard)
 - Registers public routes (JSON API for Eleventy widgets)
-- Adds MongoDB collections (`scrobbles`, `lastfmMeta`)
+- Adds collections (`scrobbles`, `lastfmMeta`)
 - Starts background sync process (5min interval by default)
 - Stores configuration in `application.lastfmConfig`
 
@@ -27,11 +28,11 @@ LastFmClient (caching layer, 15min TTL)
     ↓
 Background Sync (lib/sync.js, runs every 5min)
     ↓
-MongoDB (scrobbles collection)
+Database (scrobbles collection)
     ↓
 Stats Aggregation (lib/stats.js)
     ↓
-In-Memory Stats Cache (5min TTL)
+In-memory stats, until a sync saves something, or an hour
     ↓
 Controllers (dashboard, scrobbles, loved, stats, now-playing)
     ↓
@@ -39,19 +40,19 @@ Nunjucks views (admin) OR JSON API (public)
 ```
 
 ### Key Architectural Decisions
-1. **Dual Data Sources:** Recent scrobbles from API (fast), historical data from MongoDB (complete)
-2. **Stats Caching:** Aggregation queries are expensive, so stats are cached in-memory and refreshed during sync
-3. **Public Route Access:** Public routes can't access MongoDB, so they rely on in-memory stats cache
+1. **Dual Data Sources:** Recent scrobbles from API (fast), historical data from the database (complete)
+2. **Stats Caching:** Counting reads all scrobbles and asks Last.fm for 6 lists, so `getStats()` in `lib/sync.js` keeps the result. The dashboard and `/api/stats` share it
+3. **Shared API Cache:** Every request makes its own `LastFmClient`, so the cache is at module level. Scrobbles are kept for a minute at most. The sync uses `cacheTtl: 0`, which neither reads nor fills it
 4. **DB Settings Override:** Admin can configure API key/username in dashboard, which overrides env vars
 
 ## Key Files
 
 | File | Purpose |
 |------|---------|
-| `index.js` | Plugin entry point, route registration, MongoDB setup, sync initialization |
+| `index.js` | Plugin entry point, route registration, collections, sync initialization |
 | `lib/lastfm-client.js` | Last.fm API client with caching (15min TTL by default) |
-| `lib/sync.js` | Background sync process, incremental scrobble fetching, stats cache management |
-| `lib/stats.js` | MongoDB aggregation queries for top artists/albums/tracks, trends, summaries |
+| `lib/sync.js` | Background sync process, incremental scrobble fetching, stats cache |
+| `lib/stats.js` | Counts for top artists/albums, trends, summaries |
 | `lib/utils.js` | Data transformation utilities (formatScrobble, getCoverUrl, parseDate, etc.) |
 | `lib/config.js` | Database settings loader (admin UI settings override env vars) |
 | `lib/controllers/dashboard.js` | Admin dashboard with overview, settings, and manual sync |
@@ -70,7 +71,7 @@ Authentication required via Indiekit's auth middleware.
 | Route | Controller | Method | Purpose |
 |-------|------------|--------|---------|
 | `GET /lastfm` | `dashboardController.get` | GET | Admin dashboard overview with settings form |
-| `POST /lastfm/settings` | `dashboardController.saveSettings` | POST | Save API key/username to MongoDB |
+| `POST /lastfm/settings` | `dashboardController.saveSettings` | POST | Save API key/username to the database |
 | `POST /lastfm/sync` | `dashboardController.sync` | POST | Trigger manual sync (bypasses interval) |
 
 ### Public Routes (JSON API)
@@ -78,13 +79,15 @@ No authentication required. Used by Eleventy frontend widgets.
 
 | Route | Controller | Response |
 |-------|------------|----------|
-| `GET /lastfm/api/now-playing` | `nowPlayingController.api` | `{ track: {...}, isPlaying: bool }` or null |
+| `GET /lastfm/api/now-playing` | `nowPlayingController.api` | `{ playing: bool, status, track, artist, album, ... }` |
 | `GET /lastfm/api/scrobbles?page=1&limit=20` | `scrobblesController.api` | `{ scrobbles: [...], total: N, page: N, hasNext: bool, hasPrev: bool }` |
-| `GET /lastfm/api/loved?page=1&limit=20` | `lovedController.api` | `{ tracks: [...], total: N, page: N, hasNext: bool, hasPrev: bool }` |
+| `GET /lastfm/api/loved?page=1&limit=20` | `lovedController.api` | `{ loved: [...], total: N, page: N, hasNext: bool, hasPrev: bool }` |
 | `GET /lastfm/api/stats` | `statsController.api` | `{ summary: {...}, topArtists: {...}, topAlbums: {...}, trends: [...] }` |
 | `GET /lastfm/api/stats/trends?days=30` | `statsController.apiTrends` | `{ trends: [...], days: N }` |
 
-## MongoDB Schema
+## Database
+
+Use only [Indiekit's Collection API](https://getindiekit.com/api/add-collection), so that the plug-in works on MongoDB and SQLite: no `aggregate`, no `updateOne` with `upsert`, no `Date` or `undefined` in documents. Never look for a database in `init()`: Indiekit opens it after plugins initialise.
 
 ### Collection: `scrobbles`
 Stores all synced scrobbles.
@@ -108,11 +111,10 @@ Stores all synced scrobbles.
 ```
 
 **Indexes:**
-- `{ lastfmId: 1 }` - Unique index for deduplication
-- `{ trackTitle: 1, artistName: 1, scrobbledAt: 1 }` - Compound unique index (fallback deduplication)
-- `{ scrobbledAt: -1 }` - Time-based queries (recent scrobbles, trends)
-- `{ artistName: 1 }` - Aggregation queries (top artists)
-- `{ albumTitle: 1 }` - Aggregation queries (top albums)
+- `{ trackTitle: 1, artistName: 1, scrobbledAt: 1 }` - Unique, to save a scrobble once
+- `{ scrobbledAt: 1 }` - Latest scrobble, trends. Ascending: SQLite has no other
+
+Databases older than 1.1.0 also have indexes on `lastfmId`, `artistName` and `albumTitle`. They do no harm. Do not declare `lastfmId` again: theirs is `sparse`, and MongoDB refuses the same index with other options.
 
 ### Collection: `lastfmMeta`
 Stores plugin metadata and user settings.
@@ -123,7 +125,7 @@ Stores plugin metadata and user settings.
   key: "settings",            // Document type identifier
   apiKey: String,             // Last.fm API key (overrides env var)
   username: String,           // Last.fm username (overrides env var)
-  updatedAt: Date
+  updatedAt: String           // ISO 8601 string
 }
 ```
 
@@ -134,24 +136,16 @@ No indexes required (small collection, single document).
 Configure in `indiekit.config.js`:
 
 ```javascript
-import LastFmEndpoint from "@rmdes/indiekit-endpoint-lastfm";
-
 export default {
-  plugins: [
-    new LastFmEndpoint({
-      mountPath: "/lastfm",           // Admin route prefix (default: /lastfm)
-      apiKey: process.env.LASTFM_API_KEY, // Last.fm API key (can be overridden in admin)
-      username: process.env.LASTFM_USERNAME, // Last.fm username (can be overridden in admin)
-      cacheTtl: 900_000,              // API cache TTL in ms (default: 15 minutes)
-      syncInterval: 300_000,          // Background sync interval in ms (default: 5 minutes)
-      limits: {
-        scrobbles: 20,                // Max scrobbles per page (default: 20)
-        loved: 20,                    // Max loved tracks per page (default: 20)
-        topArtists: 10,               // Max top artists (default: 10)
-        topAlbums: 10,                // Max top albums (default: 10)
-      },
-    }),
-  ],
+  plugins: ["@rmdes/indiekit-endpoint-lastfm"],
+  "@rmdes/indiekit-endpoint-lastfm": {
+    mountPath: "/lastfm",                  // default: /lastfm
+    apiKey: process.env.LASTFM_API_KEY,    // can be overridden in admin
+    username: process.env.LASTFM_USERNAME, // can be overridden in admin
+    cacheTtl: 900_000,                     // default: 15 minutes
+    syncInterval: 300_000,                 // default: 5 minutes
+    limits: { scrobbles: 20, loved: 20, topArtists: 10, topAlbums: 10 },
+  },
 };
 ```
 
@@ -171,7 +165,7 @@ get navigationItems() {
   return {
     href: this.options.mountPath,
     text: "lastfm.title",
-    requiresDatabase: true, // Requires MongoDB for sync
+    requiresDatabase: true,
   };
 }
 ```
@@ -189,23 +183,8 @@ get shortcutItems() {
 }
 ```
 
-### Config and DB Access
-Stores configuration and database getter for controller access:
-```javascript
-init(Indiekit) {
-  Indiekit.addEndpoint(this);
-  Indiekit.addCollection("scrobbles");
-  Indiekit.addCollection("lastfmMeta");
-
-  Indiekit.config.application.lastfmConfig = this.options;
-  Indiekit.config.application.lastfmEndpoint = this.mountPath;
-  Indiekit.config.application.getLastfmDb = () => Indiekit.database;
-
-  if (Indiekit.config.application.mongodbUrl) {
-    startSync(Indiekit, this.options);
-  }
-}
-```
+### Config
+`init()` stores the options in `application.lastfmConfig` and the mount path in `application.lastfmEndpoint`.
 
 ## Known Gotchas
 
@@ -238,48 +217,13 @@ scrobbledAt: new Date(),
 {{ scrobbledAt | date("PPp") }} // without {% if %} guard
 ```
 
-**Historical note:** Versions prior to 1.0.7 stored `scrobbledAt` as Date objects. The sync code now stores ISO strings, but old documents may have Date objects. The `formatScrobble()` function handles both:
-```javascript
-const scrobbledAtISO = scrobbledAtRaw instanceof Date
-  ? scrobbledAtRaw.toISOString()
-  : scrobbledAtRaw;
-```
+**Historical note:** Early versions stored `Date` objects. `migrateLegacyDates()` converts them before the first sync.
 
-### 2. Public Routes and Stats Cache
-Public routes (no auth) can't access MongoDB directly. They rely on the in-memory stats cache populated during background sync.
+### 2. Statistics without a database
+`/api/stats` and `/api/stats/trends` answer 503 without a database.
 
-**Problem:** If the plugin starts and someone immediately hits `/api/stats`, the cache is empty → 503 error.
-
-**Mitigation:** The `statsController` checks for cached stats and returns 503 with retry header if unavailable:
-```javascript
-stats = getCachedStats();
-if (!stats) {
-  return response.status(503).json({
-    error: "Stats not available yet",
-    message: "Stats are computed during background sync. Please try again shortly.",
-  });
-}
-```
-
-**Future improvement:** Pre-populate cache on startup by running an initial sync.
-
-### 3. Incremental Sync Deduplication
-The sync logic uses compound indexes to prevent duplicates:
-```javascript
-await collection.updateOne(
-  {
-    trackTitle: doc.trackTitle,
-    artistName: doc.artistName,
-    scrobbledAt: doc.scrobbledAt,
-  },
-  { $set: doc },
-  { upsert: true }
-);
-```
-
-**Why both `lastfmId` and compound index?**
-- `lastfmId` deduplicates based on Last.fm data
-- Compound index deduplicates if the same track is scrobbled at the exact same timestamp (edge case: API returns duplicate entries)
+### 3. Incremental Sync
+Each sync asks for scrobbles since the latest one saved, which Last.fm returns again; it is skipped by `lastfmId`. New ones are saved oldest first, so that a sync that stops halfway leaves no gap.
 
 ### 4. First Sync is Partial
 On first sync, the plugin fetches only the most recent 2,000 scrobbles (10 pages × 200 per page) to avoid rate limits and long sync times.
@@ -303,12 +247,7 @@ The plugin uses:
 - Transient error detection and 503 status codes
 
 ### 6. Top Artists/Albums: API vs DB
-The plugin prefers Last.fm API for top artists/albums (more accurate, includes all-time data) but falls back to MongoDB aggregation if API fails.
-
-**API advantage:** Accurate play counts for all time (Last.fm stores full history)
-**DB advantage:** Works offline, faster for recent periods (week/month)
-
-**Note:** MongoDB can only compute stats for synced scrobbles (limited to what's in the DB).
+Top artists and albums come from Last.fm, which knows the full history, or from the saved scrobbles when it refuses, as it does without Pro. Those from Last.fm also have `rank` and `url`.
 
 ### 7. Nunjucks `| dump | safe` Breaks on Single Quotes
 **Problem:** Hidden form inputs using `value='{{ data | dump | safe }}'` break when JSON contains single quotes.
@@ -333,7 +272,7 @@ The plugin prefers Last.fm API for top artists/albums (more accurate, includes a
 
 ### Implicit
 - Relies on native `fetch` (Node 18+)
-- Requires MongoDB (accessed via Indiekit's database connection)
+- A database, any adapter
 - Uses Indiekit's `@indiekit/util` for date formatting in templates
 
 ## Debugging Tips
@@ -345,32 +284,16 @@ The plugin logs errors to console but not successful requests. To debug API call
 console.log('[Last.fm] Fetching:', url.toString());
 ```
 
-### Monitor Background Sync
-The sync process logs to console:
-```
-[Last.fm] Background sync started (interval: 300s)
-[Last.fm] Syncing scrobbles since: 2025-02-13T14:30:00.000Z
-[Last.fm] Found 15 new scrobbles
-[Last.fm] Synced 15 scrobbles
-[Last.fm] Stats cache updated
-```
-
 ### Trigger Manual Sync
 Click "Sync Now" in the admin dashboard or POST to `/lastfm/sync`.
 
-### Inspect MongoDB Collections
+### Inspect the Collections
 ```javascript
-// In MongoDB shell
+// In the MongoDB shell
 use indiekit
 db.scrobbles.find().limit(5).sort({ scrobbledAt: -1 })
 db.scrobbles.countDocuments()
 db.lastfmMeta.find()
-```
-
-### Verify Stats Cache
-```javascript
-// In lib/sync.js, add after line 30:
-console.log('Stats cache contents:', JSON.stringify(cachedStats, null, 2));
 ```
 
 ### Test Public API Routes Locally
@@ -379,16 +302,6 @@ console.log('Stats cache contents:', JSON.stringify(cachedStats, null, 2));
 curl http://localhost:3000/lastfm/api/now-playing
 curl http://localhost:3000/lastfm/api/scrobbles
 curl http://localhost:3000/lastfm/api/stats
-```
-
-### Check Date Formats in Database
-```javascript
-// Verify scrobbledAt is ISO string, not Date object
-db.scrobbles.aggregate([
-  { $project: { scrobbledAt: 1, type: { $type: "$scrobbledAt" } } },
-  { $limit: 5 }
-])
-// Should return "type": "string", not "type": "date"
 ```
 
 ## Common Patterns
@@ -400,35 +313,6 @@ db.scrobbles.aggregate([
    ```javascript
    publicRouter.get('/api/new-feature', newFeatureController.api);
    ```
-4. Handle stats cache access (for public routes):
-   ```javascript
-   const stats = getCachedStats();
-   if (!stats) {
-     return response.status(503).json({ error: "Not available yet" });
-   }
-   ```
-
-### Adding Stats Aggregation
-1. Add aggregation function to `lib/stats.js`:
-   ```javascript
-   export async function getNewStat(db, period = 'all') {
-     const match = getDateMatch(period);
-     return db.collection('scrobbles').aggregate([
-       { $match: match },
-       // ... aggregation pipeline
-     ]).toArray();
-   }
-   ```
-2. Include in `getAllStats()`:
-   ```javascript
-   const [summary, trends, newStat] = await Promise.all([
-     getSummary(db, 'all'),
-     getScrobbleTrends(db, 30),
-     getNewStat(db, 'all'),
-   ]);
-   ```
-3. Access in controllers via `getCachedStats().newStat`
-
 ### Formatting Last.fm Data
 Last.fm API returns inconsistent structures. Always use utils:
 ```javascript
@@ -440,10 +324,14 @@ const cover = getCoverUrl(track);    // Gets best available cover size
 const date = parseDate(track.date);  // Handles Last.fm date object or ISO string
 ```
 
+## Testing
+
+Run `npm test`. `tests/support/database.js` is an in-memory Collection API that throws on anything outside it.
+
 ## Testing Checklist
 
 - [ ] Admin dashboard loads without errors
-- [ ] Settings form saves to MongoDB and overrides env vars
+- [ ] Settings form saves, and overrides env vars
 - [ ] Manual sync button works and shows success message
 - [ ] Now playing widget shows current track (if playing)
 - [ ] Recent scrobbles display correctly
@@ -451,22 +339,13 @@ const date = parseDate(track.date);  // Handles Last.fm date object or ISO strin
 - [ ] Statistics page shows top artists/albums/trends
 - [ ] Public API routes return valid JSON
 - [ ] Stats cache populates during background sync
-- [ ] Scrobbles are deduplicated correctly (no duplicates in MongoDB)
-- [ ] Date fields are ISO strings (check MongoDB directly)
+- [ ] Scrobbles are deduplicated correctly (no duplicates)
+- [ ] Date fields are ISO strings 
 - [ ] All dates render correctly with `| date` filter
 - [ ] Navigation item appears in Indiekit admin sidebar
 - [ ] Shortcut appears in Indiekit admin dashboard
-- [ ] Error states render correctly (no API key, API failure, 503 for empty cache)
+- [ ] Error states render correctly (no API key, API failure, 503 without a database)
 - [ ] Transient Last.fm errors (rate limits) return 503 with retry header
-
-## Startup Gate
-
-This plugin uses `@rmdes/indiekit-startup-gate` to defer background tasks until the host signals readiness (after Eleventy build completes). This prevents resource contention during the build.
-
-**Deferred:** `startSync()` — periodic Last.fm scrobble sync
-**Immediate:** Routes, indexes, collection registration
-
-See workspace CLAUDE.md for the full startup-gate pattern. Any new background tasks added to this plugin MUST be wrapped in `waitForReady()`.
 
 ## Changelog Endpoint Integration
 

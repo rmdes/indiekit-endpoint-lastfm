@@ -37,7 +37,8 @@
     "actions": "Actions",
     "error": {
       "connection": "Could not connect to Last.fm. Check your API key and username.",
-      "noConfig": "Last.fm API key and username are required. Configure them below."
+      "noConfig": "Last.fm API key and username are required. Configure them below.",
+      "proRequired": "Last.fm refused: since 1 December 2026, the owner of the API key needs a paid Last.fm Pro subscription."
     },
     "widget": {
       "title": "Public Page",

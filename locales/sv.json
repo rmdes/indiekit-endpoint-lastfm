@@ -37,7 +37,8 @@
     "actions": "Åtgärder",
     "error": {
       "connection": "Kunde inte ansluta till Last.fm. Kontrollera din API-nyckel och användarnamn.",
-      "noConfig": "Last.fm API-nyckel och användarnamn krävs. Konfigurera dem nedan."
+      "noConfig": "Last.fm API-nyckel och användarnamn krävs. Konfigurera dem nedan.",
+      "proRequired": "Last.fm nekade: sedan den 1 december 2026 måste API-nyckelns ägare ha ett betalt Last.fm Pro-abonnemang."
     },
     "widget": {
       "title": "Public Page",

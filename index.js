@@ -8,7 +8,6 @@ import { lovedController } from "./lib/controllers/loved.js";
 import { statsController } from "./lib/controllers/stats.js";
 import { nowPlayingController } from "./lib/controllers/now-playing.js";
 import { startSync } from "./lib/sync.js";
-import { waitForReady } from "@rmdes/indiekit-startup-gate";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -96,27 +95,21 @@ export default class LastFmEndpoint {
   init(Indiekit) {
     Indiekit.addEndpoint(this);
 
-    // Add MongoDB collections
-    Indiekit.addCollection("scrobbles");
+    Indiekit.addCollection("scrobbles", [
+      { key: { trackTitle: 1, artistName: 1, scrobbledAt: 1 }, unique: true },
+      { key: { scrobbledAt: 1 } },
+    ]);
     Indiekit.addCollection("lastfmMeta");
 
     // Store Last.fm config in application for controller access
-    Indiekit.config.application.lastfmConfig = this.options;
-    Indiekit.config.application.lastfmEndpoint = this.mountPath;
+    const { application } = Indiekit.config;
+    application.lastfmConfig = this.options;
+    application.lastfmEndpoint = this.mountPath;
 
-    // Store database getter for controller access
-    Indiekit.config.application.getLastfmDb = () => Indiekit.database;
-
-    // Start background sync if database is available
-    if (Indiekit.config.application.mongodbUrl) {
-      this._stopGate = waitForReady(
-        () => startSync(Indiekit, this.options),
-        { label: "Last.fm" },
-      );
-    }
+    this._stopSync = startSync(application, this.options);
   }
 
   destroy() {
-    this._stopGate?.();
+    this._stopSync?.();
   }
 }
