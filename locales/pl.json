@@ -37,7 +37,8 @@
     "actions": "Działania",
     "error": {
       "connection": "Nie można połączyć się z Last.fm. Sprawdź swój klucz API i nazwę użytkownika.",
-      "noConfig": "Wymagany jest klucz API i nazwa użytkownika Last.fm. Skonfiguruj je poniżej."
+      "noConfig": "Wymagany jest klucz API i nazwa użytkownika Last.fm. Skonfiguruj je poniżej.",
+      "proRequired": "Last.fm odmówił: od 1 grudnia 2026 r. właściciel klucza API musi mieć płatną subskrypcję Last.fm Pro."
     },
     "widget": {
       "title": "Public Page",

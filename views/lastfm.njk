@@ -1,6 +1,10 @@
 {% extends "layouts/lastfm.njk" %}
 
 {% block lastfm %}
+  {% if configError %}
+    {{ prose({ text: configError }) }}
+  {% endif %}
+
   {# Settings Section #}
   {% call section({ title: __("lastfm.settings") }) %}
     <p class="hint">{{ __("lastfm.settingsHelp") }}</p>
@@ -25,6 +29,8 @@
   {% endcall %}
 
   {% if not configError %}
+    <p>This data is public: <code>GET {{ mountPath }}/api/scrobbles</code>, <code>/now-playing</code>, <code>/loved</code>, <code>/stats</code></p>
+
     {# Now Playing / Recently Played #}
     {% if nowPlaying %}
     {% call section({ title: nowPlaying.status == "now-playing" and __("lastfm.nowPlaying") or __("lastfm.recentlyPlayed") }) %}

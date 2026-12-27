@@ -37,7 +37,8 @@
     "actions": "操作",
     "error": {
       "connection": "无法连接到 Last.fm。请检查您的 API 密钥和用户名。",
-      "noConfig": "需要 Last.fm API 密钥和用户名。请在下方配置。"
+      "noConfig": "需要 Last.fm API 密钥和用户名。请在下方配置。",
+      "proRequired": "Last.fm 已拒绝请求：自 2026 年 12 月 1 日起，API 密钥的所有者需要付费订阅 Last.fm Pro。"
     },
     "widget": {
       "title": "Public Page",

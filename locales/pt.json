@@ -37,7 +37,8 @@
     "actions": "Ações",
     "error": {
       "connection": "Não foi possível ligar ao Last.fm. Verifique a sua chave API e nome de utilizador.",
-      "noConfig": "A chave API e o nome de utilizador Last.fm são necessários. Configure-os abaixo."
+      "noConfig": "A chave API e o nome de utilizador Last.fm são necessários. Configure-os abaixo.",
+      "proRequired": "O Last.fm recusou: desde 1 de dezembro de 2026, o proprietário da chave API precisa de uma subscrição paga do Last.fm Pro."
     },
     "widget": {
       "title": "Public Page",
