@@ -95,6 +95,10 @@ export default class LastFmEndpoint {
   init(Indiekit) {
     Indiekit.addEndpoint(this);
 
+    // Indiekit sets this at each request, but background work can start before
+    // the first one
+    Indiekit.config.application.collections = Indiekit.collections;
+
     Indiekit.addCollection("scrobbles", [
       { key: { trackTitle: 1, artistName: 1, scrobbledAt: 1 }, unique: true },
       { key: { scrobbledAt: 1 } },

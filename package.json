@@ -1,6 +1,6 @@
 {
   "name": "@rmdes/indiekit-endpoint-lastfm",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Last.fm scrobble and listening activity endpoint for Indiekit. Display listening history, loved tracks, and statistics. Requires a Last.fm Pro subscription.",
   "keywords": [
     "indiekit",
